@@ -1,0 +1,45 @@
+name: build-ios
+
+# 云端 Mac 构建 M3Instrument（无需本地 Mac）
+# 用法：把 m3-instrument/M3Instrument/ 目录推成 GitHub 仓库根目录，
+#       Actions 会自动构建并产出 M3Instrument-unsigned.ipa 产物。
+# 免费额度：公共仓库 macOS 分钟基本不限；私有仓库 2000 分钟/月（macOS 按 10 倍计）。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild build \
+            -project M3Instrument.xcodeproj \
+            -scheme M3Instrument \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.local.m3instrument
+          APP=$(find build/dd/Build/Products -name "*.app" | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -ry M3Instrument-unsigned.ipa Payload
+          rm -rf Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: M3Instrument-unsigned
+          path: M3Instrument-unsigned.ipa

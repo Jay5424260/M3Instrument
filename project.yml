@@ -1,0 +1,21 @@
+name: M3Instrument
+options:
+  bundleIdPrefix: com.local
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  M3Instrument:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSBluetoothAlwaysUsageDescription: 读取车辆遥测数据（只读）。
+        NSLocalNetworkUsageDescription: 投屏到车辆仪表。
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.m3instrument
+        TARGETED_DEVICE_FAMILY: "1"
