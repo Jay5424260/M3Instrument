@@ -67,7 +67,11 @@ final class VideoEncoder {
         guard let session else { throw NSError(domain: "VideoEncoder", code: -1) }
         let pts = CMTime(value: frameIndex, timescale: CMTimeScale(config.fps))
         frameIndex += 1
-        var sb: CMSampleBuffer?
+
+        // 新版 VideoToolbox API 用 outputHandler 回调交付编码结果，这里同步等待当前帧，
+        // 保证「一帧进、一帧出」的时序（RealTime + 关闭重排序，回调必然逐帧触发）。
+        let box = SampleBufferBox()
+        let done = DispatchSemaphore(value: 0)
         let status = VTCompressionSessionEncodeFrame(
             session,
             imageBuffer: pixelBuffer,
@@ -75,11 +79,16 @@ final class VideoEncoder {
             duration: CMTime(value: 1, timescale: CMTimeScale(config.fps)),
             frameProperties: nil,
             infoFlagsOut: nil,
-            sampleBufferOut: &sb
+            outputHandler: { status, _, sb in
+                if status == noErr { box.buffer = sb }
+                done.signal()
+            }
         )
-        guard status == noErr, let sb else {
+        guard status == noErr else {
             throw NSError(domain: "VideoEncoder", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "EncodeFrame failed \(status)"])
         }
+        _ = done.wait(timeout: .now() + 0.2)
+        guard let sb = box.buffer else { return }   // 该帧被编码器丢弃
         emit(sb)
     }
 
@@ -89,16 +98,25 @@ final class VideoEncoder {
 
         var parts: [Data] = []
         if isKey, let fmt = CMSampleBufferGetFormatDescription(sb) {
-            for i in 0..<3 {
-                var ptr: UnsafePointer<UInt8>?
-                var size = 0
-                var count = 0
-                var headerLen = 0
-                CMFormatDescriptionGetH264ParameterSetAtIndex(fmt, Int32(i), &ptr, &size, &count, &headerLen)
-                if let ptr, size > 0 {
-                    parts.append(Data([0, 0, 0, 1]))
-                    parts.append(Data(bytes: ptr, count: size))
-                }
+            // 关键帧前部内嵌 SPS/PPS（Annex-B 起始码），下标 0=SPS、1=PPS
+            var spsPtr: UnsafePointer<UInt8>?
+            var spsSize = 0
+            let spsStatus = CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                fmt, parameterSetIndex: 0, parameterSetPointerOut: &spsPtr,
+                parameterSetSizeOut: &spsSize, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
+            if spsStatus == noErr, let p = spsPtr, spsSize > 0 {
+                parts.append(Data([0, 0, 0, 1]))
+                parts.append(Data(bytes: p, count: spsSize))
+            }
+
+            var ppsPtr: UnsafePointer<UInt8>?
+            var ppsSize = 0
+            let ppsStatus = CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                fmt, parameterSetIndex: 1, parameterSetPointerOut: &ppsPtr,
+                parameterSetSizeOut: &ppsSize, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
+            if ppsStatus == noErr, let p = ppsPtr, ppsSize > 0 {
+                parts.append(Data([0, 0, 0, 1]))
+                parts.append(Data(bytes: p, count: ppsSize))
             }
         }
         for nal in nalUnits(from: sb) {
@@ -130,4 +148,9 @@ final class VideoEncoder {
         }
         return nals
     }
+}
+
+/// 在 VideoToolbox 的 outputHandler 闭包里回传编码结果（跨线程可变容器）
+final class SampleBufferBox: @unchecked Sendable {
+    var buffer: CMSampleBuffer?
 }

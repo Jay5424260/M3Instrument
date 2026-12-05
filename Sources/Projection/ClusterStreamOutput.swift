@@ -11,7 +11,8 @@ import UIKit
 ///
 /// CarPlay 交互由 CarWithin（开源）在同一投屏通道上承载，本输出与之互斥使用同一端口，
 /// 切换时先停一方再启另一方。本工程不实现、不克隆 CarPlay 协议。
-final class ClusterStreamOutput: ProjectionOutput {
+@MainActor
+final class ClusterStreamOutput: NSObject, ProjectionOutput {
     struct Config {
         var host: String = NinebotWire.defaultClusterIP
         /// 每帧提供当前遥测与模式
@@ -33,8 +34,11 @@ final class ClusterStreamOutput: ProjectionOutput {
     init(config: Config) {
         self.config = config
         self.transport = NinebotUDPTransport()
-        self.transport.onLinkStatus = { [weak self] ok in
-            self?.config.onLinkStatus?(ok)
+        super.init()
+        // 链路状态由传输层线程回传，统一跳回主线程再通知 UI
+        let linkStatus = config.onLinkStatus
+        self.transport.onLinkStatus = { ok in
+            DispatchQueue.main.async { linkStatus?(ok) }
         }
     }
 
@@ -58,12 +62,16 @@ final class ClusterStreamOutput: ProjectionOutput {
         self.encoder = encoder
         startTime = Date()
 
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            self?.renderFrame()
-        }
+        let timer = Timer(timeInterval: 1.0 / 30.0, target: self,
+                          selector: #selector(frameTick(_:)), userInfo: nil, repeats: true)
         RunLoop.main.add(timer, forMode: .common)
         renderTimer = timer
         isActive = true
+    }
+
+    /// 30fps 定时出帧（主 RunLoop 回调；FrameSource 与编码均在主线程串行执行）
+    @objc private func frameTick(_ timer: Timer) {
+        renderFrame()
     }
 
     func stop() {

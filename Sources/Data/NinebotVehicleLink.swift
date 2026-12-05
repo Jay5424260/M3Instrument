@@ -120,7 +120,7 @@ final class NinebotVehicleLink {
     func startPairing() {
         phase = .challenge
         deadline = Date().addingTimeInterval(60)
-        let frame = VehicleBLEFrame(src: .phoneSrc, dst: NinebotCommand.pairDst,
+        let frame = VehicleBLEFrame(src: VehicleBLEFrame.phoneSrc, dst: NinebotCommand.pairDst,
                                     command: NinebotCommand.authChallenge, index: 0, payload: Data())
         onPhase?(phase, "发送 0x5B 取挑战（60 秒内完成）")
         send?(frame.plainData())
@@ -129,7 +129,7 @@ final class NinebotVehicleLink {
     /// 生成并下发候选密钥（0x5C，32B）；回 idx=0 后提示按 P 键
     func writeCandidateKey() {
         pendingKey = Self.randomBytes(32)
-        let frame = VehicleBLEFrame(src: .phoneSrc, dst: NinebotCommand.pairDst,
+        let frame = VehicleBLEFrame(src: VehicleBLEFrame.phoneSrc, dst: NinebotCommand.pairDst,
                                     command: NinebotCommand.keyWrite, index: 0, payload: pendingKey)
         phase = .waitingPPress
         onPhase?(phase, "发送 0x5C 候选密钥；收到 idx=0 后请短按车上的 P 键")
@@ -138,7 +138,7 @@ final class NinebotVehicleLink {
 
     /// 0x5D 认证（payload=SN）
     func authenticate() {
-        let frame = VehicleBLEFrame(src: .phoneSrc, dst: NinebotCommand.pairDst,
+        let frame = VehicleBLEFrame(src: VehicleBLEFrame.phoneSrc, dst: NinebotCommand.pairDst,
                                     command: NinebotCommand.auth, index: 0, payload: serialNumber)
         phase = .authenticating
         onPhase?(phase, "发送 0x5D 认证")
@@ -147,7 +147,7 @@ final class NinebotVehicleLink {
 
     /// 自动开仪表导航（0x71 → dst=0x23，payload [1]）
     func requestNavigation() {
-        let frame = VehicleBLEFrame(src: .phoneSrc, dst: NinebotCommand.navDst,
+        let frame = VehicleBLEFrame(src: VehicleBLEFrame.phoneSrc, dst: NinebotCommand.navDst,
                                     command: NinebotCommand.navigation, index: 0,
                                     payload: Data([0x01]))
         onPhase?(phase, "发送 0x71 开启仪表导航")
@@ -155,7 +155,7 @@ final class NinebotVehicleLink {
     }
 
     func stopNavigation() {
-        let frame = VehicleBLEFrame(src: .phoneSrc, dst: NinebotCommand.navDst,
+        let frame = VehicleBLEFrame(src: VehicleBLEFrame.phoneSrc, dst: NinebotCommand.navDst,
                                     command: NinebotCommand.navigation, index: 0,
                                     payload: Data([0x00]))
         send?(frame.plainData())

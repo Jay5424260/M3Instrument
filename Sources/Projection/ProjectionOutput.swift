@@ -8,6 +8,7 @@ import UIKit
 /// - 5 寸路径无触控回传、无伴音；本地 5012/5013 与官方 App/CarWithin 互斥占用。
 /// - 本工程不实现、不克隆 Apple CarPlay 协议；CarPlay 交互由 CarWithin
 ///   （开源）在同一通道承载，与本输出切换使用。
+@MainActor
 protocol ProjectionOutput {
     var isActive: Bool { get }
     func start(sourceView: UIView) throws
